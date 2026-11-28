@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Job Quote Calculator for Cabinet and Joinery Shops</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f1ea;color:#2b2118}
+header{background:#4a3524;color:#fff;padding:14px 16px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:13px;opacity:.85}
+main{max-width:980px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:10px;padding:14px;margin:0 0 12px;box-shadow:0 1px 3px rgba(0,0,0,.08);overflow:hidden}
+h2{margin:0 0 8px;font-size:17px}h3{margin:12px 0 4px;font-size:15px}
+.hint{font-size:13px;color:#6b5a4a;margin:2px 0 8px}
+.row{display:grid;gap:6px;margin-bottom:6px;align-items:end}
+label{font-size:12px;color:#6b5a4a;display:block}
+input,select,textarea{width:100%;min-width:0;padding:8px;border:1px solid #cfc4b4;border-radius:6px;font:inherit;background:#fff}
+button{padding:9px 12px;border:0;border-radius:6px;background:#e7ddcc;font:inherit;cursor:pointer}
+button.p{background:#8a5a2b;color:#fff}button.x{background:#f3d9d4;padding:8px 10px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}
+.l4{grid-template-columns:2fr 1fr 1fr 1fr auto}.l3{grid-template-columns:2fr 1fr 1fr auto}.l2{grid-template-columns:2fr 1fr auto}
+@media(max-width:560px){.l4,.l3,.l2{grid-template-columns:1fr 1fr}.l4>:first-child,.l3>:first-child,.l2>:first-child{grid-column:1/-1}.g3{grid-template-columns:1fr 1fr}}
+table{width:100%;border-collapse:collapse}td,th{padding:5px 4px;text-align:left;border-bottom:1px solid #eee}td.n,th.n{text-align:right}
+.big{font-size:22px;font-weight:700}.warn{background:#fff3cd;border:1px solid #e6cf7a;padding:8px;border-radius:6px;font-size:13px;margin:8px 0}
+#nojs{background:#b3261e;color:#fff;padding:12px;font-weight:600}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#quote{display:none}
+@media print{body{background:#fff}header,main>.card,.btns,#nojs{display:none!important}#quote{display:block!important;box-shadow:none}main{padding:0}}
+</style></head><body>
+<div id="nojs">Scripts are blocked in this viewer, so the calculator cannot run. Open this file in Safari, Chrome, Firefox or Edge instead. On iPhone or iPad use the web link from the Quick Start Guide.</div>
+<header><h1>Job Quote Calculator</h1><p>For cabinet makers, joiners and small woodshops. Runs offline. Your numbers stay on this device.</p></header>
+<main>
+<div class="card"><h2>1. Job and settings</h2>
+<div class="row g2"><div><label>Customer</label><input id="cust"></div><div><label>Project</label><input id="proj" placeholder="Kitchen, 6 base + 4 wall units"></div></div>
+<div class="row g3"><div><label>Currency label</label><input id="cur" value="$" maxlength="6"></div><div><label>Default waste on materials %</label><input id="waste" inputmode="decimal" value="10"></div><div><label>Overhead % on direct cost</label><input id="oh" inputmode="decimal" value="0"></div></div>
+<div class="hint">Overhead is rent, power, insurance, your own admin time. Enter it once here, not also inside your hourly rate.</div>
+</div>
+<div class="card"><h2>2. Materials</h2><div class="hint">Sheets, boards, edge banding, glue. Waste blank means the default above. A waste of 0 means none.</div><div id="mat"></div><button id="addmat">+ Add material</button></div>
+<div class="card"><h2>3. Hardware</h2><div id="hw"></div><button id="addhw">+ Add hardware</button></div>
+<div class="card"><h2>4. Labour</h2><div class="hint">Hours times the rate you actually need to earn per hour, including payroll costs.</div><div id="lab"></div><button id="addlab">+ Add operation</button></div>
+<div class="card"><h2>5. Finishing, subcontractors, other</h2><div id="oth"></div><button id="addoth">+ Add line</button>
+<div class="row g2" style="margin-top:8px"><div><label>Delivery / installation cost</label><input id="del" inputmode="decimal" value="0"></div><div></div></div></div>
+<div class="card"><h2>6. Price</h2>
+<div class="row g3"><div><label>Pricing method</label><select id="meth"><option value="margin">Target gross margin %</option><option value="markup">Markup on cost %</option></select></div><div><label id="pctl">Percent</label><input id="pct" inputmode="decimal" value="30"></div><div><label>Sales tax / VAT %</label><input id="tax" inputmode="decimal" value="0"></div></div>
+<div class="row g3"><div><label>Deposit %</label><input id="dep" inputmode="decimal" value="50"></div><div><label>Quote valid for (days)</label><input id="valid" inputmode="numeric" value="30"></div><div></div></div>
+<div class="hint">Margin: profit as a share of the selling price. Markup: profit as a share of your cost. 30% markup is only about 23% margin. The results show both.</div>
+<div id="err" class="warn" style="display:none"></div>
+</div>
+<div class="card"><h2>Result</h2>
+<table id="res"></table>
+<div class="warn">Your result is only as good as the prices and hours you enter. The tool has no built-in prices. It does not know your local rules, taxes or contract terms. Check every quote before you send it.</div>
+<div class="btns"><button class="p" id="print">Print / save customer quote as PDF</button><button id="csv">Download breakdown CSV</button><button id="save">Save job file</button><button id="load">Open job file</button><button id="clear">Clear</button></div>
+<input type="file" id="file" accept=".json" style="display:none">
+<h3>Terms on the customer quote (edit)</h3><textarea id="terms" rows="3">Prices are for the work described. Changes to the scope may change the price. Deposit is due to start the job; balance on completion.</textarea>
+<div class="row g2" style="margin-top:6px"><div><label>Your business name</label><input id="biz"></div><div><label>Contact line</label><input id="contact"></div></div>
+</div>
+<div id="quote" class="card"></div>
+</main>
+<script>
+// Job quote maths. No external data, no built-in prices.
+(function (root) {
+  function num(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; }
+  function r2(x) { return Math.round((x + Number.EPSILON) * 100) / 100; }
+  function sumLines(lines, f) { var t = 0; (lines || []).forEach(function (l) { t += f(l); }); return t; }
+  // job: {materials:[{qty,unit,waste}], hardware:[{qty,unit}], labour:[{hours,rate}], other:[{amount}],
+  //       delivery, overheadPct, method:'margin'|'markup', pct, taxPct, depositPct}
+  function calc(job) {
+    var w = job.defaultWaste;
+    var mat = sumLines(job.materials, function (l) {
+      var waste = (l.waste === '' || l.waste === undefined || l.waste === null) ? num(w) : num(l.waste);
+      return num(l.qty) * num(l.unit) * (1 + waste / 100);
+    });
+    var hw = sumLines(job.hardware, function (l) { return num(l.qty) * num(l.unit); });
+    var lab = sumLines(job.labour, function (l) { return num(l.hours) * num(l.rate); });
+    var oth = sumLines(job.other, function (l) { return num(l.amount); });
+    var del = num(job.delivery);
+    var direct = mat + hw + lab + oth + del;
+    var overhead = direct * num(job.overheadPct) / 100;
+    var cost = direct + overhead;
+    var p = num(job.pct), price, err = '';
+    if (job.method === 'margin') {
+      if (p >= 100) { err = 'Gross margin must be below 100%.'; p = 99.99; }
+      price = cost / (1 - p / 100);
+    } else {
+      price = cost * (1 + p / 100);
+    }
+    // round once, then derive the rest from rounded figures so every printed line adds up
+    cost = r2(cost); price = r2(price);
+    var profit = r2(price - cost);
+    var tax = r2(price * num(job.taxPct) / 100);
+    var total = r2(price + tax);
+    var deposit = r2(total * Math.min(num(job.depositPct), 100) / 100);
+    return {
+      materials: r2(mat), hardware: r2(hw), labour: r2(lab), other: r2(oth), delivery: r2(del),
+      direct: r2(direct), overhead: r2(cost - r2(direct)), cost: cost, price: price, profit: profit,
+      marginPct: price > 0 ? r2(profit / price * 100) : 0, markupPct: cost > 0 ? r2(profit / cost * 100) : 0,
+      tax: tax, total: total, deposit: deposit, balance: r2(total - deposit), error: err
+    };
+  }
+  var api = { calc: calc, num: num, r2: r2 };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.QuoteCore = api;
+})(typeof window !== 'undefined' ? window : this);
+
+(function(){
+var $=function(i){return document.getElementById(i)};document.getElementById('nojs').style.display='none';
+var KEY='jobquote-v1',lists={mat:[],hw:[],lab:[],oth:[]};
+var defs={mat:['Description','Qty','Unit price','Waste %'],hw:['Description','Qty','Unit price'],lab:['Operation','Hours','Rate / hour'],oth:['Description','Amount']};
+var keys={mat:['d','qty','unit','waste'],hw:['d','qty','unit'],lab:['d','hours','rate'],oth:['d','amount']};
+var cls={mat:'l4',hw:'l3',lab:'l3',oth:'l2'};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function render(k){var h='';lists[k].forEach(function(r,i){h+='<div class="row '+cls[k]+'">';keys[k].forEach(function(f,j){h+='<div><label>'+defs[k][j]+'</label><input data-k="'+k+'" data-i="'+i+'" data-f="'+f+'" '+(f==='d'?'':'inputmode="decimal" ')+'value="'+esc(r[f]||'')+'"></div>'});h+='<div><button class="x" data-del="'+k+'" data-i="'+i+'" aria-label="Remove line">x</button></div></div>'});$(k).innerHTML=h}
+function addRow(k){lists[k].push({});render(k);update()}
+function job(){return{defaultWaste:$('waste').value,materials:lists.mat,hardware:lists.hw,labour:lists.lab,other:lists.oth,delivery:$('del').value,overheadPct:$('oh').value,method:$('meth').value,pct:$('pct').value,taxPct:$('tax').value,depositPct:$('dep').value}}
+function m(x){return $('cur').value+' '+x.toFixed(2)}
+var last;
+function update(){var r=last=QuoteCore.calc(job());$('pctl').textContent=$('meth').value==='margin'?'Target gross margin %':'Markup on cost %';
+ var e=$('err');e.style.display=r.error?'block':'none';e.textContent=r.error;
+ var rows=[['Materials (with waste)',r.materials],['Hardware',r.hardware],['Labour',r.labour],['Finishing and other',r.other],['Delivery / installation',r.delivery],['Direct cost',r.direct],['Overhead',r.overhead],['Total cost',r.cost],['Selling price before tax',r.price],['Profit',r.profit]];
+ var h='';rows.forEach(function(x){h+='<tr><td>'+x[0]+'</td><td class="n">'+m(x[1])+'</td></tr>'});
+ h+='<tr><td>Margin (profit / price)</td><td class="n">'+r.marginPct.toFixed(2)+'%</td></tr><tr><td>Markup (profit / cost)</td><td class="n">'+r.markupPct.toFixed(2)+'%</td></tr>';
+ h+='<tr><td>Tax</td><td class="n">'+m(r.tax)+'</td></tr><tr><td><b>Total to customer</b></td><td class="n big">'+m(r.total)+'</td></tr><tr><td>Deposit</td><td class="n">'+m(r.deposit)+'</td></tr><tr><td>Balance</td><td class="n">'+m(r.balance)+'</td></tr>';
+ $('res').innerHTML=h;persist()}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(state()))}catch(e){}}
+function state(){var s={lists:lists};['cust','proj','cur','waste','oh','del','meth','pct','tax','dep','valid','terms','biz','contact'].forEach(function(i){s[i]=$(i).value});return s}
+function apply(s){if(!s||!s.lists)return;['cust','proj','cur','waste','oh','del','meth','pct','tax','dep','valid','terms','biz','contact'].forEach(function(i){if(s[i]!==undefined)$(i).value=s[i]});['mat','hw','lab','oth'].forEach(function(k){lists[k]=Array.isArray(s.lists[k])?s.lists[k].map(function(r){var o={};keys[k].forEach(function(f){o[f]=r&&r[f]!==undefined?String(r[f]):''});return o}):[];render(k)});update()}
+document.addEventListener('input',function(ev){var t=ev.target;if(t.dataset&&t.dataset.k){lists[t.dataset.k][+t.dataset.i][t.dataset.f]=t.value}update()});
+document.addEventListener('change',update);
+document.addEventListener('click',function(ev){var t=ev.target;if(t.dataset&&t.dataset.del){lists[t.dataset.del].splice(+t.dataset.i,1);render(t.dataset.del);update()}});
+$('addmat').onclick=function(){addRow('mat')};$('addhw').onclick=function(){addRow('hw')};$('addlab').onclick=function(){addRow('lab')};$('addoth').onclick=function(){addRow('oth')};
+function dl(name,text,type){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},500)}
+$('save').onclick=function(){dl('job.json',JSON.stringify(state(),null,1),'application/json')};
+$('load').onclick=function(){$('file').click()};
+$('file').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){try{apply(JSON.parse(rd.result))}catch(e){alert('That file could not be read as a job file.')}};rd.readAsText(f);this.value=''};
+$('clear').onclick=function(){if(confirm('Clear this job?')){['mat','hw','lab','oth'].forEach(function(k){lists[k]=[];render(k)});['cust','proj','del'].forEach(function(i){$(i).value=i==='del'?'0':''});init();update()}};
+function q(s){s=String(s);if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+$('csv').onclick=function(){var o=[['Section','Description','Qty / hours','Unit / rate','Waste %','Cost']];
+ lists.mat.forEach(function(r){var w=(r.waste===''||r.waste===undefined)?$('waste').value:r.waste;o.push(['Material',r.d||'',r.qty||'',r.unit||'',w,(QuoteCore.num(r.qty)*QuoteCore.num(r.unit)*(1+QuoteCore.num(w)/100)).toFixed(2)])});
+ lists.hw.forEach(function(r){o.push(['Hardware',r.d||'',r.qty||'',r.unit||'','',(QuoteCore.num(r.qty)*QuoteCore.num(r.unit)).toFixed(2)])});
+ lists.lab.forEach(function(r){o.push(['Labour',r.d||'',r.hours||'',r.rate||'','',(QuoteCore.num(r.hours)*QuoteCore.num(r.rate)).toFixed(2)])});
+ lists.oth.forEach(function(r){o.push(['Other',r.d||'','','','',QuoteCore.num(r.amount).toFixed(2)])});
+ var r=last;[['Direct cost',r.direct],['Overhead',r.overhead],['Total cost',r.cost],['Price before tax',r.price],['Profit',r.profit],['Tax',r.tax],['Total to customer',r.total],['Deposit',r.deposit],['Balance',r.balance]].forEach(function(x){o.push(['Summary',x[0],'','','',x[1].toFixed(2)])});
+ dl('job-breakdown.csv',o.map(function(a){return a.map(q).join(',')}).join('\r\n'),'text/csv')};
+$('print').onclick=function(){var r=last,d=new Date(),days=parseInt($('valid').value,10)||0;
+ var h='<h2>'+esc($('biz').value||'Quote')+'</h2><div>'+esc($('contact').value)+'</div><h3>Quote for '+esc($('cust').value)+'</h3><div>'+esc($('proj').value)+'</div><div>Date: '+d.toISOString().slice(0,10)+(days?'. Valid for '+days+' days.':'')+'</div>';
+ h+='<table style="margin-top:10px"><tr><td>Price before tax</td><td class="n">'+m(r.price)+'</td></tr>';if(r.tax>0)h+='<tr><td>Tax</td><td class="n">'+m(r.tax)+'</td></tr>';
+ h+='<tr><td><b>Total</b></td><td class="n"><b>'+m(r.total)+'</b></td></tr>';if(r.deposit>0)h+='<tr><td>Deposit to start</td><td class="n">'+m(r.deposit)+'</td></tr><tr><td>Balance</td><td class="n">'+m(r.balance)+'</td></tr>';
+ h+='</table><p>'+esc($('terms').value).replace(/\n/g,'<br>')+'</p>';$('quote').innerHTML=h;window.print()};
+function init(){$('cur').value=$('cur').value||'$'}
+var saved=null;try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+if(saved)apply(saved);else{lists.mat=[{},{}];lists.hw=[{}];lists.lab=[{}];lists.oth=[{}];['mat','hw','lab','oth'].forEach(render);update()}
+})();
+</script></body></html>
