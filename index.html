@@ -2,24 +2,25 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cut List Optimizer</title>
 <style>
-*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f4f1ea;color:#2b2118}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;max-width:100%;overflow-x:hidden}body{max-width:100%;overflow-x:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f4f1ea;color:#2b2118}
 header{background:#3b2a1a;color:#fff;padding:18px 24px}header h1{margin:0;font-size:22px}header p{margin:4px 0 0;color:#e8d9c3;font-size:14px}
 main{max-width:1100px;margin:0 auto;padding:18px}
 .card{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .tabs button{padding:8px 16px;border:1px solid #b9a283;background:#fff;cursor:pointer;font-size:14px}.tabs button:first-child{border-radius:8px 0 0 8px}.tabs button:last-child{border-radius:0 8px 8px 0}
 .tabs button.on{background:#8a5a2b;color:#fff;border-color:#8a5a2b}
 label{font-size:13px;color:#5b4a38;display:block;margin-bottom:3px}
-input[type=number],input[type=text]{padding:7px 8px;border:1px solid #c9b8a0;border-radius:6px;font-size:14px;width:100%}
+input[type=number],input[type=text]{padding:7px 8px;border:1px solid #c9b8a0;border-radius:6px;font-size:16px;width:100%;max-width:100%}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}.row>div{min-width:110px;flex:1}
 table{width:100%;border-collapse:collapse;margin-top:10px}th{font-size:12px;text-align:left;color:#6a5844;padding:4px}td{padding:3px}
 .btn{padding:9px 16px;border:0;border-radius:8px;cursor:pointer;font-size:14px;background:#8a5a2b;color:#fff}.btn.sec{background:#e9dfcf;color:#3b2a1a}.btn.x{background:#f3d9d3;color:#8a2a1a;padding:6px 10px}
 .err{background:#fde8e4;border:1px solid #e3a79c;color:#8a2a1a;padding:10px;border-radius:8px;margin-top:10px;font-size:14px}
 .stats{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}.stat{background:#f4f1ea;border-radius:8px;padding:10px 14px}.stat b{display:block;font-size:20px}
-.sheet{margin:14px 0}.sheet h3{margin:0 0 6px;font-size:15px}svg{max-width:100%;height:auto;background:#fff;border:1px solid #bba88c}
+.sheet{margin:14px 0}.sheet h3{margin:0 0 6px;font-size:15px}svg{display:block;width:100%;max-width:100%;height:auto;background:#fff;border:1px solid #bba88c}
 .small{font-size:12px;color:#6a5844}.hint{font-size:13px;color:#6a5844;margin-top:6px}
+main,.card{max-width:100%;min-width:0}input{min-width:0}.scr{overflow-x:auto;-webkit-overflow-scrolling:touch}.smallnote{background:#fff6dc;border:1px solid #e3cf8a;border-radius:6px;padding:6px 8px;margin:6px 0;font-size:12px;color:#5b4a1f}
 @media print{header,.noprint{display:none}body{background:#fff}.card{box-shadow:none;break-inside:avoid}}
 </style></head><body>
-<div id="nojs" style="background:#b3261e;color:#fff;padding:12px 16px;font:16px sans-serif">Buttons not working? Your viewer is blocking scripts. Save this file, then open it in Chrome, Safari or Firefox (not a preview or in-app viewer). If you see this after opening it in a full browser, tell the seller.</div><noscript><div style="background:#b3261e;color:#fff;padding:12px 16px">JavaScript is off. Turn it on or open this file in another browser.</div></noscript>
+<div id="nojs" style="background:#b3261e;color:#fff;padding:12px 16px;font:16px sans-serif">Buttons not working? Your viewer is blocking scripts. On iPhone or iPad, open the web copy in Safari: https://aliwafaclinics-debug.github.io/cutlist-tool/ . On a computer or Android, save this file and open it in Chrome, Edge, Firefox or Safari (not a preview or in-app viewer).</div><noscript><div style="background:#b3261e;color:#fff;padding:12px 16px">JavaScript is off. Turn it on or open this file in another browser.</div></noscript>
 <header><h1>Cut List Optimizer</h1><p>Plan sheet and board cuts offline. Works in any browser. Your data stays on your computer.</p></header>
 <main>
 <div class="card noprint">
@@ -273,16 +274,17 @@ function render(){
  else{h+=st('Boards needed',res.boardCount)+st('Parts',res.pieceCount)+st('Material used',(res.utilization*100).toFixed(1)+'%')+st('Waste',(res.waste*100).toFixed(1)+'%');}
  h+='</div><div class="small">Waste includes saw kerf and off-cuts. Buy a little extra for mistakes and defects. Always check a layout against your own saw and material before cutting.</div>';
  h+='<div class="noprint" style="margin-top:10px"><button class="btn sec" id="csv">Download CSV</button> <button class="btn sec" id="prt">Print / save as PDF</button></div></div>';
- if(mode==='2d'){res.sheets.forEach((s,i)=>{h+='<div class="card sheet"><h3>Sheet '+(i+1)+' of '+res.sheetCount+' ('+res.sheetW+' x '+res.sheetH+' '+esc(u)+', '+(s.usedArea/(res.sheetW*res.sheetH)*100).toFixed(0)+'% used)</h3>'+svg2d(s,res)+'<table><thead><tr><th>Part</th><th>Size</th><th>Position (x, y)</th><th>Rotated</th></tr></thead><tbody>'+s.placed.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+fmt(p.w)+' x '+fmt(p.h)+'</td><td>'+fmt(p.x)+', '+fmt(p.y)+'</td><td>'+(p.rotated?'yes':'no')+'</td></tr>').join('')+'</tbody></table></div>'})}
+ if(mode==='2d'){res.sheets.forEach((s,i)=>{h+='<div class="card sheet"><h3>Sheet '+(i+1)+' of '+res.sheetCount+' ('+res.sheetW+' x '+res.sheetH+' '+esc(u)+', '+(s.usedArea/(res.sheetW*res.sheetH)*100).toFixed(0)+'% used)</h3>'+svg2d(s,res)+'<div class="scr"><table><thead><tr><th>Part</th><th>Size</th><th>Position (x, y)</th><th>Rotated</th></tr></thead><tbody>'+s.placed.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+fmt(p.w)+' x '+fmt(p.h)+'</td><td>'+fmt(p.x)+', '+fmt(p.y)+'</td><td>'+(p.rotated?'yes':'no')+'</td></tr>').join('')+'</tbody></table></div></div>'})}
  else{res.boards.forEach((b,i)=>{h+='<div class="card sheet"><h3>Board '+(i+1)+' of '+res.boardCount+' ('+res.boardLen+' '+esc(u)+', '+(b.usedLen/res.boardLen*100).toFixed(0)+'% used)</h3>'+svg1d(b,res)+'<div class="small">Cut in this order: '+b.placed.map(p=>esc(p.name)+' '+fmt(p.len)).join(', ')+'</div></div>'})}
  $('out').innerHTML=h;
  $('csv').onclick=()=>csv(res,u);$('prt').onclick=()=>window.print();
  save();}
 function st(a,b){return '<div class="stat"><span class="small">'+a+'</span><b>'+b+'</b></div>'}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function svg2d(s,res){const W=res.sheetW,H=res.sheetH,sc=900/Math.max(W,H),vw=W*sc,vh=H*sc;
+var MINPX=10;var tiny=0;
+function svg2d(s,res){tiny=0;const W=res.sheetW,H=res.sheetH,sc=900/Math.max(W,H),vw=W*sc,vh=H*sc;
  let g='<svg viewBox="0 0 '+vw+' '+vh+'" width="'+vw+'" height="'+vh+'"><rect x="0" y="0" width="'+vw+'" height="'+vh+'" fill="#f7f2e8"/>';
- s.placed.forEach(p=>{const c=COLORS[p.src%COLORS.length];const x=p.x*sc,y=p.y*sc,w=p.w*sc,h=p.h*sc;
+ s.placed.forEach(p=>{const c=COLORS[p.src%COLORS.length];const x=p.x*sc,y=p.y*sc,w0=p.w*sc,h0=p.h*sc;const w=Math.max(w0,MINPX),h=Math.max(h0,MINPX);if(w0<MINPX||h0<MINPX)tiny++;
   g+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" stroke="#4a3624" stroke-width="1"/>';
   const full=esc(p.name)+' '+fmt(p.w)+'x'+fmt(p.h),dim=fmt(p.w)+'x'+fmt(p.h);const fs=12,cw=fs*0.56;
   const cx=x+w/2,cy=y+h/2+fs/3;
@@ -290,13 +292,13 @@ function svg2d(s,res){const W=res.sheetW,H=res.sheetH,sc=900/Math.max(W,H),vw=W*
   else if(dim.length*cw<=w-6&&h>fs+4)g+='<text x="'+cx+'" y="'+cy+'" font-size="'+fs+'" text-anchor="middle" fill="#2b2118">'+dim+'</text>';
   else if(full.length*cw<=h-6&&w>fs+4)g+='<text transform="translate('+(x+w/2+fs/3)+','+(y+h/2)+') rotate(-90)" font-size="'+fs+'" text-anchor="middle" fill="#2b2118">'+full+'</text>';
   else if(dim.length*cw<=h-6&&w>fs+4)g+='<text transform="translate('+(x+w/2+fs/3)+','+(y+h/2)+') rotate(-90)" font-size="'+fs+'" text-anchor="middle" fill="#2b2118">'+dim+'</text>'});
- return g+'</svg>'}
-function svg1d(b,res){const L=res.boardLen,sc=900/L,vw=900,vh=46;
+ g+='</svg>';if(tiny)g+='<div class="smallnote">'+tiny+' small part'+(tiny>1?'s are':' is')+' drawn larger than true scale so you can see '+(tiny>1?'them':'it')+'. Use the table below for exact sizes and positions.</div>';return g}
+function svg1d(b,res){tiny=0;const L=res.boardLen,sc=900/L,vw=900,vh=46;
  let g='<svg viewBox="0 0 '+vw+' '+vh+'" width="'+vw+'" height="'+vh+'"><rect x="0" y="0" width="'+vw+'" height="'+vh+'" fill="#f7f2e8" stroke="#bba88c"/>';
- b.placed.forEach(p=>{const c=COLORS[p.src%COLORS.length];const x=p.x*sc,w=p.len*sc;
+ b.placed.forEach(p=>{const c=COLORS[p.src%COLORS.length];const x=p.x*sc,w0=p.len*sc,w=Math.max(w0,MINPX);if(w0<MINPX)tiny++;
   g+='<rect x="'+x+'" y="2" width="'+w+'" height="'+(vh-4)+'" fill="'+c+'" stroke="#4a3624"/>';
   const label=esc(p.name)+' '+fmt(p.len);if(w>40)g+='<text x="'+(x+w/2)+'" y="'+(vh/2+4)+'" font-size="11" text-anchor="middle" fill="#2b2118">'+label.slice(0,Math.floor(w/6))+'</text>'});
- return g+'</svg>'}
+ g+='</svg>';if(tiny)g+='<div class="smallnote">'+tiny+' small part'+(tiny>1?'s are':' is')+' drawn wider than true scale so you can see '+(tiny>1?'them':'it')+'. Exact lengths are in the list below.</div>';return g}
 function csv(res,u){let rows=[];
  if(mode==='2d'){rows.push(['Sheet','Part','Width','Length','X','Y','Rotated']);res.sheets.forEach((s,i)=>s.placed.forEach(p=>rows.push([i+1,p.name,fmt(p.w),fmt(p.h),fmt(p.x),fmt(p.y),p.rotated?'yes':'no'])))}
  else{rows.push(['Board','Part','Length','Start']);res.boards.forEach((b,i)=>b.placed.forEach(p=>rows.push([i+1,p.name,fmt(p.len),fmt(p.x)])))}
