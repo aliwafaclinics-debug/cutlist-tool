@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cut List Optimizer</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f4f1ea;color:#2b2118}
+header{background:#3b2a1a;color:#fff;padding:18px 24px}header h1{margin:0;font-size:22px}header p{margin:4px 0 0;color:#e8d9c3;font-size:14px}
+main{max-width:1100px;margin:0 auto;padding:18px}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tabs button{padding:8px 16px;border:1px solid #b9a283;background:#fff;cursor:pointer;font-size:14px}.tabs button:first-child{border-radius:8px 0 0 8px}.tabs button:last-child{border-radius:0 8px 8px 0}
+.tabs button.on{background:#8a5a2b;color:#fff;border-color:#8a5a2b}
+label{font-size:13px;color:#5b4a38;display:block;margin-bottom:3px}
+input[type=number],input[type=text]{padding:7px 8px;border:1px solid #c9b8a0;border-radius:6px;font-size:14px;width:100%}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}.row>div{min-width:110px;flex:1}
+table{width:100%;border-collapse:collapse;margin-top:10px}th{font-size:12px;text-align:left;color:#6a5844;padding:4px}td{padding:3px}
+.btn{padding:9px 16px;border:0;border-radius:8px;cursor:pointer;font-size:14px;background:#8a5a2b;color:#fff}.btn.sec{background:#e9dfcf;color:#3b2a1a}.btn.x{background:#f3d9d3;color:#8a2a1a;padding:6px 10px}
+.err{background:#fde8e4;border:1px solid #e3a79c;color:#8a2a1a;padding:10px;border-radius:8px;margin-top:10px;font-size:14px}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}.stat{background:#f4f1ea;border-radius:8px;padding:10px 14px}.stat b{display:block;font-size:20px}
+.sheet{margin:14px 0}.sheet h3{margin:0 0 6px;font-size:15px}svg{max-width:100%;height:auto;background:#fff;border:1px solid #bba88c}
+.small{font-size:12px;color:#6a5844}.hint{font-size:13px;color:#6a5844;margin-top:6px}
+@media print{header,.noprint{display:none}body{background:#fff}.card{box-shadow:none;break-inside:avoid}}
+</style></head><body>
+<div id="nojs" style="background:#b3261e;color:#fff;padding:12px 16px;font:16px sans-serif">Buttons not working? Your viewer is blocking scripts. Save this file, then open it in Chrome, Safari or Firefox (not a preview or in-app viewer). If you see this after opening it in a full browser, tell the seller.</div><noscript><div style="background:#b3261e;color:#fff;padding:12px 16px">JavaScript is off. Turn it on or open this file in another browser.</div></noscript>
+<header><h1>Cut List Optimizer</h1><p>Plan sheet and board cuts offline. Works in any browser. Your data stays on your computer.</p></header>
+<main>
+<div class="card noprint">
+ <div class="tabs"><button id="tab2d" class="on">Sheets (plywood, MDF)</button><button id="tab1d">Boards (lumber, bars)</button></div>
+ <div class="row" style="margin-top:12px">
+  <div><label>Unit (label only)</label><input type="text" id="unit" value="mm"></div>
+  <div id="sheetW"><label>Sheet width</label><input type="number" id="sw" value="2440" min="0" step="any"></div>
+  <div id="sheetH"><label>Sheet length</label><input type="number" id="sh" value="1220" min="0" step="any"></div>
+  <div id="boardL" style="display:none"><label>Board length</label><input type="number" id="bl" value="2400" min="0" step="any"></div>
+  <div><label>Saw blade width (kerf)</label><input type="number" id="kerf" value="3" min="0" step="any"></div>
+ </div>
+ <div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table id="parts"><thead><tr><th>Part name</th><th id="thW">Width</th><th id="thH">Length</th><th>Qty</th><th id="thR">Can rotate</th><th></th></tr></thead><tbody></tbody></table></div>
+ <div class="row" style="margin-top:12px;align-items:center">
+  <div style="flex:0"><button class="btn sec" id="add">+ Add part</button></div>
+  <div style="flex:0"><button class="btn sec" id="example">Load example</button></div>
+  <div style="flex:0"><button class="btn sec" id="clear">Clear</button></div>
+  <div style="flex:1"></div>
+  <div style="flex:0"><button class="btn" id="go">Calculate</button></div>
+ </div>
+ <div class="hint" id="hint">Turn off "Can rotate" for parts where wood grain must run one way. Width runs across the sheet's width side.</div>
+ <div id="status" role="status" style="margin:8px 0;font-weight:bold;color:#3b2a1a"></div>
+ <div id="errs"></div>
+</div>
+<div id="out"></div>
+</main>
+<script>
+// Cut-list optimizer core. Pure functions, no DOM. Units are whatever the user types (mm, cm, in).
+const Core = (function () {
+  const EPS = 1e-9;
+
+  // pieces: [{name, w, h, qty, rotate(bool allowed)}]
+  function expand(pieces) {
+    const out = [];
+    pieces.forEach((p, i) => {
+      for (let k = 0; k < p.qty; k++) out.push({ id: out.length, src: i, name: p.name || ('Part ' + (i + 1)), w: p.w, h: p.h, rotate: p.rotate !== false });
+    });
+    return out;
+  }
+
+  function validate2D(pieces, sw, sh) {
+    const errs = [];
+    if (!(sw > 0 && sh > 0)) errs.push('Sheet size must be above zero.');
+    pieces.forEach((p, i) => {
+      const nm = p.name || ('Part ' + (i + 1));
+      if (!(p.w > 0 && p.h > 0)) errs.push(nm + ': width and length must be above zero.');
+      else if (!(Number.isInteger(p.qty) && p.qty > 0)) errs.push(nm + ': quantity must be a whole number of 1 or more.');
+      else {
+        const fits = (p.w <= sw + EPS && p.h <= sh + EPS) || (p.rotate !== false && p.h <= sw + EPS && p.w <= sh + EPS);
+        if (!fits) errs.push(nm + ' (' + p.w + ' x ' + p.h + ') is larger than the sheet (' + sw + ' x ' + sh + ').');
+      }
+    });
+    return errs;
+  }
+
+  // Guillotine packing, one pass with a given ordering. Kerf is modelled by growing each piece by kerf
+  // and the sheet by kerf, so the saw cut after the last piece on an edge is free.
+  function pack2D(items, sw, sh, kerf, order) {
+    const W = sw + kerf, H = sh + kerf;
+    const list = items.slice().sort(order);
+    const sheets = [];
+    function newSheet() {
+      const s = { free: [{ x: 0, y: 0, w: W, h: H }], placed: [] };
+      sheets.push(s);
+      return s;
+    }
+    for (const it of list) {
+      let best = null;
+      const orients = [[it.w, it.h, false]];
+      if (it.rotate && Math.abs(it.w - it.h) > EPS) orients.push([it.h, it.w, true]);
+      for (let si = 0; si < sheets.length; si++) {
+        const s = sheets[si];
+        for (let fi = 0; fi < s.free.length; fi++) {
+          const f = s.free[fi];
+          for (const [pw, ph, rot] of orients) {
+            const bw = pw + kerf, bh = ph + kerf;
+            if (bw <= f.w + EPS && bh <= f.h + EPS) {
+              const score = Math.min(f.w - bw, f.h - bh) + (si * 1e6);
+              if (!best || score < best.score - EPS) best = { s, fi, f, pw, ph, rot, score };
+            }
+          }
+        }
+        if (best) break; // first sheet that fits (keeps earlier sheets full)
+      }
+      if (!best) {
+        const s = newSheet();
+        const f = s.free[0];
+        let chosen = null;
+        for (const [pw, ph, rot] of orients) {
+          if (pw + kerf <= f.w + EPS && ph + kerf <= f.h + EPS) { chosen = { s, fi: 0, f, pw, ph, rot }; break; }
+        }
+        if (!chosen) return null;
+        best = chosen;
+      }
+      const { s, fi, f, pw, ph, rot } = best;
+      const bw = pw + kerf, bh = ph + kerf;
+      s.placed.push({ id: it.id, src: it.src, name: it.name, x: f.x, y: f.y, w: pw, h: ph, rotated: rot });
+      s.free.splice(fi, 1);
+      const rw = f.w - bw, rh = f.h - bh;
+      // split along the shorter leftover axis
+      let r1, r2;
+      if (rw < rh) { // horizontal split: wide strip above, small strip right of piece
+        r1 = { x: f.x + bw, y: f.y, w: rw, h: bh };
+        r2 = { x: f.x, y: f.y + bh, w: f.w, h: rh };
+      } else {
+        r1 = { x: f.x + bw, y: f.y, w: rw, h: f.h };
+        r2 = { x: f.x, y: f.y + bh, w: bw, h: rh };
+      }
+      if (r1.w > EPS && r1.h > EPS) s.free.push(r1);
+      if (r2.w > EPS && r2.h > EPS) s.free.push(r2);
+    }
+    return sheets;
+  }
+
+  const ORDERS = {
+    area: (a, b) => b.w * b.h - a.w * a.h,
+    long: (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || b.w * b.h - a.w * a.h,
+    width: (a, b) => b.w - a.w || b.h - a.h,
+    height: (a, b) => b.h - a.h || b.w - a.w,
+    perim: (a, b) => (b.w + b.h) - (a.w + a.h),
+  };
+
+  function optimize2D(pieces, sw, sh, kerf) {
+    kerf = kerf > 0 ? kerf : 0;
+    const errs = validate2D(pieces, sw, sh);
+    if (errs.length) return { errors: errs };
+    const items = expand(pieces);
+    let best = null, bestName = '';
+    for (const name of Object.keys(ORDERS)) {
+      const r = pack2D(items, sw, sh, kerf, ORDERS[name]);
+      if (!r) continue;
+      const used = r.reduce((a, s) => a + s.placed.reduce((b, p) => b + p.w * p.h, 0), 0);
+      const util = used / (r.length * sw * sh);
+      if (!best || r.length < best.sheets.length || (r.length === best.sheets.length && util > best.util + 1e-12)) {
+        best = { sheets: r, util, used }; bestName = name;
+      }
+    }
+    if (!best) return { errors: ['Could not place all parts.'] };
+    const pieceArea = best.used;
+    return {
+      errors: [],
+      strategy: bestName,
+      sheetW: sw, sheetH: sh, kerf,
+      sheets: best.sheets.map(s => ({ placed: s.placed, usedArea: s.placed.reduce((a, p) => a + p.w * p.h, 0) })),
+      sheetCount: best.sheets.length,
+      pieceCount: items.length,
+      pieceArea,
+      totalArea: best.sheets.length * sw * sh,
+      utilization: best.util,
+      waste: 1 - best.util,
+    };
+  }
+
+  // ---------- 1D (boards / bars) ----------
+  function validate1D(pieces, len) {
+    const errs = [];
+    if (!(len > 0)) errs.push('Board length must be above zero.');
+    pieces.forEach((p, i) => {
+      const nm = p.name || ('Part ' + (i + 1));
+      if (!(p.len > 0)) errs.push(nm + ': length must be above zero.');
+      else if (!(Number.isInteger(p.qty) && p.qty > 0)) errs.push(nm + ': quantity must be a whole number of 1 or more.');
+      else if (p.len > len + EPS) errs.push(nm + ' (' + p.len + ') is longer than the board (' + len + ').');
+    });
+    return errs;
+  }
+
+  function optimize1D(pieces, len, kerf) {
+    kerf = kerf > 0 ? kerf : 0;
+    const errs = validate1D(pieces, len);
+    if (errs.length) return { errors: errs };
+    const items = [];
+    pieces.forEach((p, i) => { for (let k = 0; k < p.qty; k++) items.push({ id: items.length, src: i, name: p.name || ('Part ' + (i + 1)), len: p.len }); });
+    items.sort((a, b) => b.len - a.len);
+    function bestFit(seq) {
+      const bs = [];
+      for (const it of seq) {
+        let bi = -1, rem = Infinity;
+        for (let i = 0; i < bs.length; i++) {
+          const left = bs[i].left - (it.len + kerf);
+          if (left >= -EPS && left < rem) { rem = left; bi = i; }
+        }
+        if (bi < 0) { bs.push({ left: len + kerf, placed: [] }); bi = bs.length - 1; }
+        const b = bs[bi];
+        const pos = (len + kerf) - b.left;
+        b.placed.push({ id: it.id, src: it.src, name: it.name, x: pos, len: it.len });
+        b.left -= it.len + kerf;
+      }
+      return bs;
+    }
+    // score: fewer boards first, then the emptiest last board (a bigger off-cut is more reusable)
+    function score(bs) { return bs.length * 1e9 - Math.max.apply(null, bs.map(b => b.left)); }
+    let boards = bestFit(items);
+    const totalNeed = items.reduce((a, p) => a + p.len + kerf, 0);
+    const lower = Math.ceil(totalNeed / (len + kerf) - 1e-9);
+    if (boards.length > lower) {
+      // deterministic random restarts: seeded generator so the same input gives the same plan
+      let seed = 987654321;
+      const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+      let bestScore = score(boards);
+      for (let t = 0; t < 4000 && boards.length > lower; t++) {
+        const seq = items.slice();
+        for (let i = seq.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const tmp = seq[i]; seq[i] = seq[j]; seq[j] = tmp; }
+        const cand = bestFit(seq);
+        const sc = score(cand);
+        if (sc < bestScore) { bestScore = sc; boards = cand; }
+      }
+    }
+    const used = items.reduce((a, p) => a + p.len, 0);
+    return {
+      errors: [], boardLen: len, kerf,
+      boards: boards.map(b => ({ placed: b.placed, usedLen: b.placed.reduce((a, p) => a + p.len, 0) })),
+      boardCount: boards.length, pieceCount: items.length,
+      utilization: used / (boards.length * len), waste: 1 - used / (boards.length * len),
+    };
+  }
+
+  return { optimize2D, optimize1D, validate2D, validate1D };
+})();
+
+
+</script>
+<script>
+(function(){
+window.onerror=function(m){var st=document.getElementById('status');if(st)st.textContent='Error: '+m};var nj=document.getElementById('nojs');if(nj)nj.style.display='none';
+let mode='2d';const $=id=>document.getElementById(id);
+const KEY='cutlist-optimizer-v1';
+function row(n,w,h,q,r){const tr=document.createElement('tr');
+ tr.innerHTML='<td><input type="text" class="pn" placeholder="e.g. Side panel"></td><td><input type="number" class="pw" min="0" step="any"></td><td><input type="number" class="ph" min="0" step="any"></td><td><input type="number" class="pq" min="1" step="1" value="1"></td><td class="rc" style="text-align:center"><input type="checkbox" class="pr" checked></td><td><button class="btn x" title="Remove">x</button></td>';
+ tr.querySelector('.pn').value=n||'';if(w!=null)tr.querySelector('.pw').value=w;if(h!=null)tr.querySelector('.ph').value=h;if(q!=null)tr.querySelector('.pq').value=q;if(r===false)tr.querySelector('.pr').checked=false;
+ tr.querySelector('.x').onclick=()=>{tr.remove();save()};tr.addEventListener('input',save);$('parts').tBodies[0].appendChild(tr);}
+function readParts(){return [...$('parts').tBodies[0].rows].filter(r=>[...r.querySelectorAll('input[type=text],input[type=number]')].some(i=>i.value!=='')).map(r=>({name:r.querySelector('.pn').value.trim(),w:parseFloat(r.querySelector('.pw').value),h:parseFloat(r.querySelector('.ph').value),qty:parseInt(r.querySelector('.pq').value,10),rotate:r.querySelector('.pr').checked}))}
+function setMode(m){mode=m;$('tab2d').className=m==='2d'?'on':'';$('tab1d').className=m==='1d'?'on':'';
+ $('sheetW').style.display=$('sheetH').style.display=m==='2d'?'':'none';$('boardL').style.display=m==='1d'?'':'none';
+ $('thW').textContent=m==='2d'?'Width':'Length';$('thH').textContent='Length';$('thH').style.display=m==='2d'?'':'none';
+ $('thR').style.display=m==='2d'?'':'none';
+ [...$('parts').tBodies[0].rows].forEach(r=>{r.querySelector('.ph').parentElement.style.display=m==='2d'?'':'none';r.querySelector('.rc').style.display=m==='2d'?'':'none'});
+ $('hint').style.display=m==='2d'?'':'none';$('out').innerHTML='';$('errs').innerHTML='';}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({mode,unit:$('unit').value,sw:$('sw').value,sh:$('sh').value,bl:$('bl').value,kerf:$('kerf').value,parts:readParts()}))}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(!d)return false;$('unit').value=d.unit;$('sw').value=d.sw;$('sh').value=d.sh;$('bl').value=d.bl;$('kerf').value=d.kerf;(d.parts||[]).forEach(p=>row(p.name,isNaN(p.w)?'':p.w,isNaN(p.h)?'':p.h,isNaN(p.qty)?1:p.qty,p.rotate));setMode(d.mode||'2d');return true}catch(e){return false}}
+const COLORS=['#e8c07d','#9fc5a0','#8fb5d9','#d9a0a0','#c4a6d6','#e3d37a','#8fd0c8','#d9b08f','#b0c47a','#d68fb5'];
+function fmt(n){return Math.round(n*100)/100}
+function render(){
+ const u=$('unit').value||'';const kerf=parseFloat($('kerf').value)||0;const parts=readParts();$('errs').innerHTML='';
+ let res;
+ if(mode==='2d'){parts.forEach(p=>{if(isNaN(p.qty))p.qty=0});res=Core.optimize2D(parts,parseFloat($('sw').value),parseFloat($('sh').value),kerf)}
+ else{const ps=parts.map(p=>({name:p.name,len:p.w,qty:isNaN(p.qty)?0:p.qty}));res=Core.optimize1D(ps,parseFloat($('bl').value),kerf)}
+ if(!parts.length){$('errs').innerHTML='<div class="err">Add at least one part.</div>';$('out').innerHTML='';return}
+ if(res.errors.length){$('errs').innerHTML='<div class="err">'+res.errors.map(e=>'<div>'+esc(e)+'</div>').join('')+'</div>';$('out').innerHTML='';return}
+ window.__last=res;
+ let h='<div class="card"><h2 style="margin-top:0">Result</h2><div class="stats">';
+ if(mode==='2d'){h+=st('Sheets needed',res.sheetCount)+st('Parts',res.pieceCount)+st('Material used',(res.utilization*100).toFixed(1)+'%')+st('Waste',(res.waste*100).toFixed(1)+'%');}
+ else{h+=st('Boards needed',res.boardCount)+st('Parts',res.pieceCount)+st('Material used',(res.utilization*100).toFixed(1)+'%')+st('Waste',(res.waste*100).toFixed(1)+'%');}
+ h+='</div><div class="small">Waste includes saw kerf and off-cuts. Buy a little extra for mistakes and defects. Always check a layout against your own saw and material before cutting.</div>';
+ h+='<div class="noprint" style="margin-top:10px"><button class="btn sec" id="csv">Download CSV</button> <button class="btn sec" id="prt">Print / save as PDF</button></div></div>';
+ if(mode==='2d'){res.sheets.forEach((s,i)=>{h+='<div class="card sheet"><h3>Sheet '+(i+1)+' of '+res.sheetCount+' ('+res.sheetW+' x '+res.sheetH+' '+esc(u)+', '+(s.usedArea/(res.sheetW*res.sheetH)*100).toFixed(0)+'% used)</h3>'+svg2d(s,res)+'<table><thead><tr><th>Part</th><th>Size</th><th>Position (x, y)</th><th>Rotated</th></tr></thead><tbody>'+s.placed.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+fmt(p.w)+' x '+fmt(p.h)+'</td><td>'+fmt(p.x)+', '+fmt(p.y)+'</td><td>'+(p.rotated?'yes':'no')+'</td></tr>').join('')+'</tbody></table></div>'})}
+ else{res.boards.forEach((b,i)=>{h+='<div class="card sheet"><h3>Board '+(i+1)+' of '+res.boardCount+' ('+res.boardLen+' '+esc(u)+', '+(b.usedLen/res.boardLen*100).toFixed(0)+'% used)</h3>'+svg1d(b,res)+'<div class="small">Cut in this order: '+b.placed.map(p=>esc(p.name)+' '+fmt(p.len)).join(', ')+'</div></div>'})}
+ $('out').innerHTML=h;
+ $('csv').onclick=()=>csv(res,u);$('prt').onclick=()=>window.print();
+ save();}
+function st(a,b){return '<div class="stat"><span class="small">'+a+'</span><b>'+b+'</b></div>'}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function svg2d(s,res){const W=res.sheetW,H=res.sheetH,sc=900/Math.max(W,H),vw=W*sc,vh=H*sc;
+ let g='<svg viewBox="0 0 '+vw+' '+vh+'" width="'+vw+'" height="'+vh+'"><rect x="0" y="0" width="'+vw+'" height="'+vh+'" fill="#f7f2e8"/>';
+ s.placed.forEach(p=>{const c=COLORS[p.src%COLORS.length];const x=p.x*sc,y=p.y*sc,w=p.w*sc,h=p.h*sc;
+  g+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'" stroke="#4a3624" stroke-width="1"/>';
+  const full=esc(p.name)+' '+fmt(p.w)+'x'+fmt(p.h),dim=fmt(p.w)+'x'+fmt(p.h);const fs=12,cw=fs*0.56;
+  const cx=x+w/2,cy=y+h/2+fs/3;
+  if(full.length*cw<=w-6&&h>fs+4)g+='<text x="'+cx+'" y="'+cy+'" font-size="'+fs+'" text-anchor="middle" fill="#2b2118">'+full+'</text>';
+  else if(dim.length*cw<=w-6&&h>fs+4)g+='<text x="'+cx+'" y="'+cy+'" font-size="'+fs+'" text-anchor="middle" fill="#2b2118">'+dim+'</text>';
+  else if(full.length*cw<=h-6&&w>fs+4)g+='<text transform="translate('+(x+w/2+fs/3)+','+(y+h/2)+') rotate(-90)" font-size="'+fs+'" text-anchor="middle" fill="#2b2118">'+full+'</text>';
+  else if(dim.length*cw<=h-6&&w>fs+4)g+='<text transform="translate('+(x+w/2+fs/3)+','+(y+h/2)+') rotate(-90)" font-size="'+fs+'" text-anchor="middle" fill="#2b2118">'+dim+'</text>'});
+ return g+'</svg>'}
+function svg1d(b,res){const L=res.boardLen,sc=900/L,vw=900,vh=46;
+ let g='<svg viewBox="0 0 '+vw+' '+vh+'" width="'+vw+'" height="'+vh+'"><rect x="0" y="0" width="'+vw+'" height="'+vh+'" fill="#f7f2e8" stroke="#bba88c"/>';
+ b.placed.forEach(p=>{const c=COLORS[p.src%COLORS.length];const x=p.x*sc,w=p.len*sc;
+  g+='<rect x="'+x+'" y="2" width="'+w+'" height="'+(vh-4)+'" fill="'+c+'" stroke="#4a3624"/>';
+  const label=esc(p.name)+' '+fmt(p.len);if(w>40)g+='<text x="'+(x+w/2)+'" y="'+(vh/2+4)+'" font-size="11" text-anchor="middle" fill="#2b2118">'+label.slice(0,Math.floor(w/6))+'</text>'});
+ return g+'</svg>'}
+function csv(res,u){let rows=[];
+ if(mode==='2d'){rows.push(['Sheet','Part','Width','Length','X','Y','Rotated']);res.sheets.forEach((s,i)=>s.placed.forEach(p=>rows.push([i+1,p.name,fmt(p.w),fmt(p.h),fmt(p.x),fmt(p.y),p.rotated?'yes':'no'])))}
+ else{rows.push(['Board','Part','Length','Start']);res.boards.forEach((b,i)=>b.placed.forEach(p=>rows.push([i+1,p.name,fmt(p.len),fmt(p.x)])))}
+ const t=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='cut-list.csv';a.click()}
+$('tab2d').onclick=()=>setMode('2d');$('tab1d').onclick=()=>setMode('1d');
+$('add').onclick=()=>{row();setMode(mode)};$('go').onclick=function(){try{render();var m=$('out').querySelector('.stat b');var e=$('errs').textContent;$('status').textContent=e?'Check the inputs below.':'Done. Scroll down for the layouts.';var t=e?$('errs'):$('out');if(t&&t.scrollIntoView)t.scrollIntoView({behavior:'smooth',block:'start'})}catch(x){$('status').textContent='Error: '+x.message}};$('clear').onclick=()=>{$('parts').tBodies[0].innerHTML='';$('out').innerHTML='';save()};
+$('example').onclick=()=>{$('parts').tBodies[0].innerHTML='';
+ if(mode==='2d'){$('sw').value=2440;$('sh').value=1220;$('kerf').value=3;[['Side panel',720,560,2],['Shelf',764,560,3],['Top / bottom',800,560,2],['Back panel',800,720,1,false],['Drawer front',396,150,4]].forEach(p=>row(...p))}
+ else{$('bl').value=2400;$('kerf').value=3;[['Rail',500,4],['Leg',700,4],['Brace',350,6]].forEach(p=>row(p[0],p[1],null,p[2]))}
+ setMode(mode);$('go').onclick()};
+['unit','sw','sh','bl','kerf'].forEach(i=>$(i).addEventListener('input',save));
+if(!load()){row();row();setMode('2d')}
+})();
+</script></body></html>
