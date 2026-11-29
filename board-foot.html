@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board-Foot and Lumber Cost Estimator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f1ea;color:#2b2118}
+header{background:#4a3524;color:#fff;padding:14px 16px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;font-size:13px;opacity:.85}
+main{max-width:1000px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:10px;padding:14px;margin:0 0 12px;box-shadow:0 1px 3px rgba(0,0,0,.08);overflow:hidden}
+h2{margin:0 0 8px;font-size:17px}.hint{font-size:13px;color:#6b5a4a;margin:2px 0 8px}
+label{font-size:12px;color:#6b5a4a;display:block}
+input,select{width:100%;min-width:0;padding:8px;border:1px solid #cfc4b4;border-radius:6px;font:inherit;background:#fff}
+button{padding:9px 12px;border:0;border-radius:6px;background:#e7ddcc;font:inherit;cursor:pointer}button.p{background:#8a5a2b;color:#fff}button.x{background:#f3d9d4;padding:8px 10px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.line{border-top:1px solid #eee;padding:8px 0}.lr{display:grid;gap:6px;grid-template-columns:2fr 1fr 1fr 1fr 1fr;margin-bottom:6px;align-items:end}.lr2{display:grid;gap:6px;grid-template-columns:1fr 1fr 1fr 1fr auto;align-items:end}
+.res{font-size:13px;color:#4a3524;margin-top:4px}
+@media(max-width:620px){.lr,.lr2,.g3{grid-template-columns:1fr 1fr}.lr>:first-child{grid-column:1/-1}}
+.big{font-size:22px;font-weight:700}.warn{background:#fff3cd;border:1px solid #e6cf7a;padding:8px;border-radius:6px;font-size:13px;margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:5px 4px;border-bottom:1px solid #eee;text-align:right}td:first-child,th:first-child{text-align:left}
+#nojs{background:#b3261e;color:#fff;padding:12px;font-weight:600}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media print{body{background:#fff}header,.btns,#nojs,#add,.x{display:none!important}}
+</style></head><body>
+<div id="nojs">Scripts are blocked in this viewer, so the estimator cannot run. Open this file in Safari, Chrome, Firefox or Edge.</div>
+<header><h1>Board-Foot and Lumber Cost Estimator</h1><p>For woodworkers and small shops. Works offline. Your numbers stay on this device.</p></header>
+<main>
+<div class="card"><h2>1. Settings</h2>
+<div class="g3"><div><label>Project name</label><input id="proj"></div><div><label>Currency label</label><input id="cur" value="$" maxlength="6"></div><div><label>Default waste %</label><input id="waste" inputmode="decimal" value="15"></div></div>
+<div class="hint">Price is per board foot (1 bf = 12 x 12 x 1 inch). Waste is extra wood for offcuts, defects and mistakes. Leave a line's waste blank to use the default; 0 means none.</div></div>
+<div class="card"><h2>2. Boards</h2><div class="hint">Enter thickness, width and length of each piece type, with the unit for each. Nominal sizes (a "1x6") are smaller than the real size: enter the size you actually buy or measure.</div>
+<div id="lines"></div><button id="add" class="p">+ Add board</button></div>
+<div class="card"><h2>3. Result</h2><div id="out"></div>
+<div class="warn">This is an estimate from the sizes you type. Check every number against your supplier's price list and your own cut plan before you buy.</div>
+<div class="btns"><button id="csv">Download CSV</button><button id="prn">Print</button><button id="clr">Clear all</button></div></div>
+</main>
+<script>
+// pure functions
+function toIn(v,u){return u==='mm'?v/25.4:u==='cm'?v/2.54:u==='ft'?v*12:v}
+function boardFeet(t,w,l,qty,tu,wu,lu){return toIn(t,tu)*toIn(w,wu)*toIn(l,lu)/144*qty}
+function lineCalc(r,wastePct){const bf=boardFeet(r.t,r.w,r.l,r.q,r.tu,r.wu,r.lu);const w=(r.waste===''||r.waste==null||isNaN(r.waste))?wastePct:r.waste;const bfw=bf*(1+w/100);return{bf:bf,bfw:bfw,cost:bfw*(r.p||0),m3:bf*0.00235974}}
+
+var el=function(i){return document.getElementById(i)};
+var rows=[];
+function num(x){var n=parseFloat(String(x).replace(',','.'));return isNaN(n)?0:n}
+function opts(sel,list){return list.map(function(o){return '<option'+(o===sel?' selected':'')+'>'+o+'</option>'}).join('')}
+function newRow(){return{n:'',t:'',w:'',l:'',q:'1',tu:'in',wu:'in',lu:'ft',p:'',waste:''}}
+function draw(){var h='';rows.forEach(function(r,i){h+='<div class="line"><div class="lr"><div><label>Description</label><input data-i="'+i+'" data-k="n" value="'+String(r.n).replace(/"/g,'&quot;')+'"></div>'+
+['t','w','l'].map(function(k,j){var nm=['Thickness','Width','Length'][j];return '<div><label>'+nm+'</label><div style="display:flex;gap:2px"><input inputmode="decimal" data-i="'+i+'" data-k="'+k+'" value="'+r[k]+'"><select style="width:74px;padding:8px 2px" data-i="'+i+'" data-k="'+k+'u">'+opts(r[k+'u'],['in','ft','mm','cm'])+'</select></div></div>'}).join('')+'</div>'+
+'<div class="lr2"><div><label>Quantity</label><input inputmode="numeric" data-i="'+i+'" data-k="q" value="'+r.q+'"></div><div><label>Price per bf</label><input inputmode="decimal" data-i="'+i+'" data-k="p" value="'+r.p+'"></div><div><label>Waste % (blank = default)</label><input inputmode="decimal" data-i="'+i+'" data-k="waste" value="'+r.waste+'"></div><div class="res" id="r'+i+'"></div><button class="x" data-del="'+i+'">Remove</button></div></div>'});
+el('lines').innerHTML=h;calc()}
+function calc(){var wp=num(el('waste').value),c=el('cur').value,tb=0,tw=0,tc=0,tm=0,body='';
+rows.forEach(function(r,i){var o={t:num(r.t),w:num(r.w),l:num(r.l),q:num(r.q),tu:r.tu,wu:r.wu,lu:r.lu,p:num(r.p),waste:r.waste===''?'':num(r.waste)};var x=lineCalc(o,wp);tb+=x.bf;tw+=x.bfw;tc+=x.cost;tm+=x.m3;
+var s=el('r'+i);if(s)s.textContent=x.bf.toFixed(2)+' bf, with waste '+x.bfw.toFixed(2)+' bf, '+c+x.cost.toFixed(2);
+body+='<tr><td>'+(r.n||'Board '+(i+1)).replace(/</g,'&lt;')+'</td><td>'+x.bf.toFixed(2)+'</td><td>'+x.bfw.toFixed(2)+'</td><td>'+c+x.cost.toFixed(2)+'</td></tr>'});
+el('out').innerHTML=rows.length?'<table><tr><th>Board</th><th>Board feet</th><th>With waste</th><th>Cost</th></tr>'+body+'<tr><th>Total</th><th>'+tb.toFixed(2)+'</th><th>'+tw.toFixed(2)+'</th><th>'+c+tc.toFixed(2)+'</th></tr></table><p class="big">'+c+tc.toFixed(2)+'</p><div class="res">Net volume '+tm.toFixed(4)+' cubic metres ('+tb.toFixed(2)+' bf, before waste).</div>':'<div class="hint">Add a board to see the result.</div>'}
+el('lines').addEventListener('input',function(e){var t=e.target;if(t.dataset.i!==undefined){rows[+t.dataset.i][t.dataset.k]=t.value;calc()}});
+el('lines').addEventListener('change',function(e){var t=e.target;if(t.dataset.i!==undefined){rows[+t.dataset.i][t.dataset.k]=t.value;calc()}});
+el('lines').addEventListener('click',function(e){var d=e.target.dataset.del;if(d!==undefined){rows.splice(+d,1);draw()}});
+el('add').onclick=function(){rows.push(newRow());draw()};el('waste').oninput=calc;el('cur').oninput=calc;
+el('clr').onclick=function(){if(confirm('Clear all boards?')){rows=[newRow()];draw()}};
+el('prn').onclick=function(){window.print()};
+el('csv').onclick=function(){var wp=num(el('waste').value);var out=[['Description','Thickness','Width','Length','Qty','Price per bf','Board feet','Board feet with waste','Cost']];
+rows.forEach(function(r){var x=lineCalc({t:num(r.t),w:num(r.w),l:num(r.l),q:num(r.q),tu:r.tu,wu:r.wu,lu:r.lu,p:num(r.p),waste:r.waste===''?'':num(r.waste)},wp);out.push([r.n,r.t+' '+r.tu,r.w+' '+r.wu,r.l+' '+r.lu,r.q,r.p,x.bf.toFixed(2),x.bfw.toFixed(2),x.cost.toFixed(2)])});
+var s=out.map(function(a){return a.map(function(v){v=String(v);if(/^[=+@-]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}).join(',')}).join('\n');
+var b=new Blob([s],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='lumber-estimate.csv';document.body.appendChild(a);a.click();a.remove()};
+el('nojs').style.display='none';rows=[newRow()];draw();
+</script></body></html>
